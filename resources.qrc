@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/settings.svg</file>
+        <file>icons/delete.svg</file>
+        <file>icons/search.svg</file>
+    </qresource>
+</RCC>

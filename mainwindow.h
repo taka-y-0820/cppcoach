@@ -2,6 +2,8 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QPushButton>
+#include "ProblemDatabase.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -19,9 +21,26 @@ public:
 
 private slots:
     void onRunClicked();
+    void onNewProblem();
+    void onDeleteProblem();
+    void onSaveCurrent();
+    void onSaveAll();
+    void onExit();
+    void onRunCode();
+    void onOpenSettings();
+    void onAbout();
+    void onProblemWidgetModeChanged(bool isDetailMode);
 
 private:
     Ui::MainWindow *ui;
+
+    QStringList m_allProblems;
+    QString m_currentProblem;
+    void setupMenuBar();
+    void setupContextMenu();
+
+    ProblemDatabase problemDb;
+    QPushButton *backButton;
 };
 
 

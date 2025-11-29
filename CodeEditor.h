@@ -31,11 +31,17 @@ private slots:
 private:
     void toggleComment();
     void insertCompletion(const QString &completion);
+    void insertIndent();
+    void removeIndent();
+    void formatCode();
+
     QWidget *lineNumberArea;
     QCompleter *completer;
     QString safePrefix();
     QTimer *completionTimer;
     CppHighlighter* highlighter;
+
+    static const int TAB_WIDTH = 4; // インデント時のタブ幅
 
 };
 
