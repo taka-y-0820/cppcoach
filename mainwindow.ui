@@ -6,52 +6,114 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>800</width>
-    <height>600</height>
+    <width>1349</width>
+    <height>579</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>MainWindow</string>
   </property>
   <widget class="QWidget" name="centralwidget">
-   <widget class="QPushButton" name="runButton">
+   <widget class="QPlainTextEdit" name="outputResult">
     <property name="geometry">
      <rect>
-      <x>380</x>
-      <y>250</y>
-      <width>75</width>
-      <height>24</height>
+      <x>750</x>
+      <y>350</y>
+      <width>581</width>
+      <height>192</height>
      </rect>
     </property>
-    <property name="text">
-     <string>実行</string>
+    <property name="plainText">
+     <string/>
     </property>
    </widget>
    <widget class="CodeEditor" name="codeEdit">
     <property name="geometry">
      <rect>
-      <x>80</x>
+      <x>750</x>
       <y>30</y>
-      <width>651</width>
-      <height>201</height>
+      <width>581</width>
+      <height>311</height>
      </rect>
     </property>
     <property name="plainText">
      <string/>
     </property>
    </widget>
-   <widget class="QPlainTextEdit" name="outputResult">
+   <widget class="QTabWidget" name="tabWidget">
     <property name="geometry">
      <rect>
-      <x>80</x>
-      <y>300</y>
-      <width>651</width>
-      <height>201</height>
+      <x>0</x>
+      <y>0</y>
+      <width>721</width>
+      <height>541</height>
      </rect>
     </property>
-    <property name="plainText">
-     <string/>
+    <property name="toolTip">
+     <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
     </property>
+    <property name="currentIndex">
+     <number>0</number>
+    </property>
+    <widget class="QWidget" name="tab">
+     <property name="cursor">
+      <cursorShape>PointingHandCursor</cursorShape>
+     </property>
+     <attribute name="title">
+      <string>Tab 1</string>
+     </attribute>
+     <widget class="QFrame" name="topFrame">
+      <property name="geometry">
+       <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>721</width>
+        <height>41</height>
+       </rect>
+      </property>
+      <property name="frameShape">
+       <enum>QFrame::Shape::StyledPanel</enum>
+      </property>
+      <property name="frameShadow">
+       <enum>QFrame::Shadow::Raised</enum>
+      </property>
+      <widget class="QLineEdit" name="searchBox">
+       <property name="geometry">
+        <rect>
+         <x>10</x>
+         <y>10</y>
+         <width>151</width>
+         <height>22</height>
+        </rect>
+       </property>
+      </widget>
+     </widget>
+     <widget class="ProblemWidget" name="problemWidget" native="true">
+      <property name="geometry">
+       <rect>
+        <x>0</x>
+        <y>40</y>
+        <width>721</width>
+        <height>441</height>
+       </rect>
+      </property>
+     </widget>
+    </widget>
+    <widget class="QWidget" name="tab_3">
+     <attribute name="title">
+      <string>ページ</string>
+     </attribute>
+    </widget>
+    <widget class="QWidget" name="tab_2">
+     <attribute name="title">
+      <string>Tab 2</string>
+     </attribute>
+    </widget>
+    <widget class="QWidget" name="tab_4">
+     <attribute name="title">
+      <string>ページ</string>
+     </attribute>
+    </widget>
    </widget>
   </widget>
   <widget class="QMenuBar" name="menubar">
@@ -59,12 +121,23 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>800</width>
+     <width>1349</width>
      <height>22</height>
     </rect>
    </property>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
+  <widget class="QToolBar" name="toolBar">
+   <property name="windowTitle">
+    <string>toolBar</string>
+   </property>
+   <attribute name="toolBarArea">
+    <enum>BottomToolBarArea</enum>
+   </attribute>
+   <attribute name="toolBarBreak">
+    <bool>false</bool>
+   </attribute>
+  </widget>
  </widget>
  <customwidgets>
   <customwidget>
@@ -72,6 +145,12 @@
    <extends>QPlainTextEdit</extends>
    <header location="global">C:/Projects/cppcoach/cppcoach/CodeEditor.h
 </header>
+  </customwidget>
+  <customwidget>
+   <class>ProblemWidget</class>
+   <extends>QWidget</extends>
+   <header location="global">problemwidget.h</header>
+   <container>1</container>
   </customwidget>
  </customwidgets>
  <resources/>

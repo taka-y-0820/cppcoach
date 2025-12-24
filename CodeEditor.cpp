@@ -124,46 +124,79 @@ void CodeEditor::highlightCurrentLine() {
 
 void CodeEditor::keyPressEvent(QKeyEvent *e)
 {
+    // ===== Ctrl+S: コードフォーマット =====
+    if (e->modifiers() & Qt::ControlModifier && e->key() == Qt::Key_S) {
+        formatCode();
+        return;
+    }
+
+    // ===== Ctrl+L: コメント切り替え =====
     if (e->modifiers() & Qt::ControlModifier && e->key() == Qt::Key_L) {
         toggleComment();
         return;
     }
 
-    // --- ① 補完候補が表示中の特殊キー処理 ---
+    // ===== 補完候補が表示中の特殊キー処理 =====
+    // ← これを Tab/Shift+Tab チェックより前に移動！
     if (completer && completer->popup()->isVisible()) {
         switch (e->key()) {
         case Qt::Key_Enter:
         case Qt::Key_Return:
-        case Qt::Key_Escape:
-        case Qt::Key_Tab:
-        case Qt::Key_Backtab:
+            // 補完を確定
             e->ignore();
-            return; // completerが処理する
+            return;
+        case Qt::Key_Escape:
+            // 補完をキャンセル
+            completer->popup()->hide();
+            return;
+        case Qt::Key_Tab:
+            // ✅ Tab で補完を選択
+            insertCompletion(completer->currentCompletion());
+            return;
+        case Qt::Key_Backtab:
+            // Shift+Tab でも補完を確定する場合
+            e->ignore();
+            return;
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+            // 補完リスト内での上下移動
+            e->ignore();
+            return;
         default:
             break;
         }
+    }
+
+    // ===== Tab キー: インデント追加（補完が非表示の時のみ） =====
+    if (e->key() == Qt::Key_Tab) {
+        insertIndent();
+        return;
+    }
+
+    // ===== Shift+Tab キー: インデント削除（補完が非表示の時のみ） =====
+    if (e->key() == Qt::Key_Backtab) {
+        removeIndent();
+        return;
     }
 
     // 2. 括弧・クォートの自動補完
     const QString openers = "([{\'\"";
     const QString closers = ")]}\'\"";
 
-    // 入力された1文字を取得
     const QString text = e->text();
     if (text.length() == 1) {
         const QChar c = text[0];
         int idx = openers.indexOf(c);
         if (idx != -1) {
-            // 括弧系の入力時、自動で閉じ文字を挿入
             QChar closing = closers[idx];
-            QPlainTextEdit::keyPressEvent(e); // 入力文字を表示
+            QPlainTextEdit::keyPressEvent(e);
             insertPlainText(QString(closing));
-            moveCursor(QTextCursor::Left); // カーソルを括弧の間に戻す
+            moveCursor(QTextCursor::Left);
             return;
         }
     }
 
-    // --- ② 通常のキー入力を処理 ---
+    // --- 通常のキー入力を処理 ---
     QPlainTextEdit::keyPressEvent(e);
     if (!completer)
         return;
@@ -173,7 +206,7 @@ void CodeEditor::keyPressEvent(QKeyEvent *e)
         return;
     }
 
-    // --- ③ 入力文字が補完対象かチェック ---
+    // --- 入力文字が補完対象かチェック ---
     const QChar c = text.at(0);
     const QString allowedSymbols = "_<>#.:/";
     if (!c.isLetterOrNumber() && !allowedSymbols.contains(c)) {
@@ -181,17 +214,15 @@ void CodeEditor::keyPressEvent(QKeyEvent *e)
         return;
     }
 
-    // --- ④ prefix（入力中の単語）を正規表現で抽出 ---
+    // --- prefix を抽出 ---
     QTextCursor cursor = textCursor();
     cursor.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, 64);
     QString before = cursor.selectedText();
 
-    // 許可する構成文字
     QRegularExpression re("([A-Za-z0-9_<>#.:/]+)$");
     QRegularExpressionMatch match = re.match(before);
     QString prefix = match.hasMatch() ? match.captured(1) : "";
 
-    // prefixを正規化（クラッシュ防止のため余分な記号を除去）
     prefix = prefix.remove(QRegularExpression("[^A-Za-z0-9_<>#.:/]"));
 
     if (prefix.isEmpty()) {
@@ -199,11 +230,10 @@ void CodeEditor::keyPressEvent(QKeyEvent *e)
         return;
     }
 
-    // --- ⑤ 補完候補リストを更新 ---
+    // --- 補完候補を更新 ---
     completer->setCompletionPrefix(prefix);
     completer->popup()->setCurrentIndex(completer->completionModel()->index(0, 0));
 
-    // --- ⑥ UIが安定してから補完を表示 ---
     QTimer::singleShot(0, this, [this]() {
         if (!completer || !completer->popup())
             return;
@@ -239,6 +269,350 @@ void CodeEditor::insertCompletion(const QString &completion)
     setTextCursor(tc);
 
     completer->popup()->hide();
+}
+
+// ===== タブインデント機能 =====
+void CodeEditor::insertIndent() {
+    QTextCursor cursor = textCursor();
+
+    // 選択範囲がある場合は、すべての行にインデントを追加
+    if (cursor.hasSelection()) {
+        cursor.beginEditBlock();
+
+        int start = cursor.selectionStart();
+        int end = cursor.selectionEnd();
+
+        cursor.setPosition(start);
+        cursor.movePosition(QTextCursor::StartOfLine);
+
+        while (cursor.position() < end) {
+            cursor.insertText("    ");  // 4スペース
+            end += 4;  // 末尾位置をずらす
+
+            cursor.movePosition(QTextCursor::NextBlock);
+            if (cursor.position() >= end) break;
+        }
+
+        cursor.endEditBlock();
+    } else {
+        // 選択範囲がない場合は、カーソル位置に4スペースを挿入
+        cursor.insertText("    ");  // 4スペース
+    }
+
+    setTextCursor(cursor);
+}
+
+// ===== 逆インデント機能 =====
+void CodeEditor::removeIndent() {
+    QTextCursor cursor = textCursor();
+
+    if (cursor.hasSelection()) {
+        // 選択範囲がある場合は、各行の先頭の4スペースを削除
+        cursor.beginEditBlock();
+
+        int start = cursor.selectionStart();
+        int end = cursor.selectionEnd();
+
+        cursor.setPosition(start);
+        cursor.movePosition(QTextCursor::StartOfLine);
+
+        while (cursor.position() < end) {
+            QTextBlock block = cursor.block();
+            QString text = block.text();
+
+            // 行の先頭から4スペース（またはそれ以下）を削除
+            if (text.startsWith("    ")) {
+                cursor.deleteChar();
+                cursor.deleteChar();
+                cursor.deleteChar();
+                cursor.deleteChar();
+                end -= 4;  // 末尾位置を戻す
+            } else if (text.startsWith(" ")) {
+                // スペースが4未満の場合は、あるだけ削除
+                int spaceCount = 0;
+                for (QChar ch : text) {
+                    if (ch == ' ') spaceCount++;
+                    else break;
+                }
+                for (int i = 0; i < spaceCount; ++i) {
+                    cursor.deleteChar();
+                }
+                end -= spaceCount;
+            }
+
+            cursor.movePosition(QTextCursor::NextBlock);
+            if (cursor.position() >= end) break;
+        }
+
+        cursor.endEditBlock();
+    } else {
+        // 選択範囲がない場合は、現在行の先頭の4スペースを削除
+        cursor.movePosition(QTextCursor::StartOfLine);
+
+        QTextBlock block = cursor.block();
+        QString text = block.text();
+
+        if (text.startsWith("    ")) {
+            cursor.deleteChar();
+            cursor.deleteChar();
+            cursor.deleteChar();
+            cursor.deleteChar();
+        } else if (text.startsWith(" ")) {
+            // スペースが4未満の場合は、あるだけ削除
+            int spaceCount = 0;
+            for (QChar ch : text) {
+                if (ch == ' ') spaceCount++;
+                else break;
+            }
+            for (int i = 0; i < spaceCount; ++i) {
+                cursor.deleteChar();
+            }
+        }
+    }
+
+    setTextCursor(cursor);
+}
+
+// ===== コードフォーマット機能 =====
+void CodeEditor::formatCode() {
+    QTextCursor cursor = textCursor();
+    cursor.beginEditBlock();
+
+    // 全選択
+    cursor.movePosition(QTextCursor::Start);
+    cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+
+    QString code = cursor.selectedText();
+    QString formatted;
+
+    int indentLevel = 0;
+    bool inString = false;
+    bool inSingleQuote = false;
+    bool inLineComment = false;
+    bool inBlockComment = false;
+    QString trimmedLine;  // 現在の行（トリム済み）
+
+    int i = 0;
+    while (i < code.length()) {
+        QChar c = code[i];
+
+        // --- ブロックコメント処理 ---
+        if (!inString && !inSingleQuote && !inLineComment &&
+            i + 1 < code.length() && code[i] == '/' && code[i+1] == '*') {
+            inBlockComment = true;
+            formatted += "/* ";
+            i += 2;
+            continue;
+        }
+
+        if (inBlockComment) {
+            formatted += c;
+            if (c == '*' && i + 1 < code.length() && code[i+1] == '/') {
+                formatted += code[i+1];
+                formatted += " ";
+                i += 2;
+                inBlockComment = false;
+            } else {
+                i++;
+            }
+            continue;
+        }
+
+        // --- 行コメント処理 ---
+        if (!inString && !inSingleQuote && !inBlockComment &&
+            i + 1 < code.length() && code[i] == '/' && code[i+1] == '/') {
+            inLineComment = true;
+            formatted += "// ";
+            i += 2;
+            continue;
+        }
+
+        if (inLineComment) {
+            if (c == '\n') {
+                formatted += '\n';
+                inLineComment = false;
+                i++;
+                // 次行のインデント
+                for (int j = 0; j < indentLevel; ++j) {
+                    formatted += "    ";
+                }
+                // 既存のスペースをスキップ
+                while (i < code.length() && code[i] == ' ') i++;
+            } else {
+                formatted += c;
+                i++;
+            }
+            continue;
+        }
+
+        // --- ダブルクォート文字列処理 ---
+        if (c == '"' && !inSingleQuote && (i == 0 || code[i-1] != '\\')) {
+            inString = !inString;
+            formatted += c;
+            i++;
+            continue;
+        }
+
+        // --- シングルクォート文字列処理 ---
+        if (c == '\'' && !inString && (i == 0 || code[i-1] != '\\')) {
+            inSingleQuote = !inSingleQuote;
+            formatted += c;
+            i++;
+            continue;
+        }
+
+        // 文字列内の文字はそのまま追加
+        if (inString || inSingleQuote) {
+            formatted += c;
+            i++;
+            continue;
+        }
+
+        // --- 開き括弧 { ---
+        if (c == '{') {
+            formatted += " {";
+            indentLevel++;
+            i++;
+
+            // 括弧後の余分なスペースと改行をスキップ
+            while (i < code.length() && (code[i] == ' ' || code[i] == '\t')) i++;
+
+            if (i < code.length() && code[i] == '\n') {
+                formatted += '\n';
+                i++;
+
+                // 次の行のインデント
+                for (int j = 0; j < indentLevel; ++j) {
+                    formatted += "    ";
+                }
+
+                // 既存のスペースをスキップ
+                while (i < code.length() && (code[i] == ' ' || code[i] == '\t')) i++;
+            }
+            continue;
+        }
+
+        // --- 閉じ括弧 } ---
+        if (c == '}') {
+            // インデントレベルを下げる
+            indentLevel = qMax(0, indentLevel - 1);
+
+            // 前の行の余分なスペースを削除
+            while (!formatted.isEmpty() && formatted.back() == ' ') {
+                formatted.chop(1);
+            }
+
+            // 改行がない場合は追加
+            if (!formatted.isEmpty() && formatted.back() != '\n') {
+                formatted += '\n';
+            }
+
+            // 正しいインデント量を追加
+            for (int j = 0; j < indentLevel; ++j) {
+                formatted += "    ";
+            }
+
+            formatted += "}";
+            i++;
+
+            // 後続のスペースをスキップ
+            while (i < code.length() && (code[i] == ' ' || code[i] == '\t')) i++;
+
+            // セミコロンや他の文字がある場合
+            if (i < code.length() && code[i] != '\n' && code[i] != ';') {
+                formatted += ' ';
+            }
+
+            continue;
+        }
+
+        // --- セミコロン処理 ---
+        if (c == ';') {
+            formatted += ";";
+            i++;
+
+            // 後続のスペースをスキップ
+            while (i < code.length() && code[i] == ' ') i++;
+
+            // セミコロン後は改行
+            if (i < code.length() && code[i] != '\n') {
+                formatted += '\n';
+                i++;
+
+                // 次行のインデント
+                for (int j = 0; j < indentLevel; ++j) {
+                    formatted += "    ";
+                }
+
+                // 既存のスペースをスキップ
+                while (i < code.length() && code[i] == ' ') i++;
+            } else if (i < code.length() && code[i] == '\n') {
+                formatted += '\n';
+                i++;
+
+                // 次行のインデント
+                for (int j = 0; j < indentLevel; ++j) {
+                    formatted += "    ";
+                }
+
+                // 既存のスペースをスキップ
+                while (i < code.length() && code[i] == ' ') i++;
+            }
+            continue;
+        }
+
+        // --- 改行処理 ---
+        if (c == '\n') {
+            // 前の行の余分なスペースを削除
+            while (!formatted.isEmpty() && formatted.back() == ' ') {
+                formatted.chop(1);
+            }
+
+            formatted += '\n';
+            i++;
+
+            // 次行のインデント
+            for (int j = 0; j < indentLevel; ++j) {
+                formatted += "    ";
+            }
+
+            // 既存のスペースをスキップ
+            while (i < code.length() && (code[i] == ' ' || code[i] == '\t')) i++;
+
+            continue;
+        }
+
+        // --- 複数のスペースを1つに統一 ---
+        if (c == ' ' || c == '\t') {
+            // 前の文字がスペースでなければ、1つのスペースを追加
+            if (!formatted.isEmpty() && formatted.back() != ' ' &&
+                formatted.back() != '\n' && formatted.back() != '\t') {
+                formatted += ' ';
+            }
+            i++;
+
+            // 後続のスペースをスキップ
+            while (i < code.length() && (code[i] == ' ' || code[i] == '\t')) i++;
+
+            continue;
+        }
+
+        // --- 通常の文字 ---
+        formatted += c;
+        i++;
+    }
+
+    // 最後の余分なスペースを削除
+    while (!formatted.isEmpty() && formatted.back() == ' ') {
+        formatted.chop(1);
+    }
+
+    // フォーマット済みコードで全体を置き換え
+    cursor.removeSelectedText();
+    cursor.insertText(formatted);
+
+    cursor.endEditBlock();
+    setTextCursor(cursor);
 }
 
 // ヘルパ: ドキュメントの任意位置から文字列を取得
@@ -277,7 +651,6 @@ void CodeEditor::toggleComment() {
     }
 
     // === ここから範囲選択: ブロックコメント /* ... */ をトグル ===
-    // 「先頭行の先頭」に開始トークンを、「最終行の末尾」に終了トークンを置くルール
     int selStart = cur.selectionStart();
     int selEnd   = cur.selectionEnd();
 
@@ -287,13 +660,11 @@ void CodeEditor::toggleComment() {
     const int blockStartPos = head.position();
 
     QTextCursor tail(document());
-    // selectionEnd が行頭に居る場合は直前の行を末尾にする
     int adjustEndPos = std::max(selStart, selEnd - 1);
     tail.setPosition(adjustEndPos);
     tail.movePosition(QTextCursor::EndOfBlock);
     const int blockEndPos = tail.position();
 
-    // すでに /* ... */ で囲まれているか判定（行頭「/* 」or「/*」, 行末「 */」or「*/」）
     bool hasStart2 = (textAt(document(), blockStartPos, 2) == "/*");
     bool hasStart3 = (textAt(document(), blockStartPos, 3) == "/* ");
     bool hasEnd2   = (blockEndPos >= 2 && textAt(document(), blockEndPos - 2, 2) == "*/");
@@ -302,29 +673,24 @@ void CodeEditor::toggleComment() {
     bool hasBlockPair = ( (hasStart2 || hasStart3) && (hasEnd2 || hasEnd3) );
 
     if (hasBlockPair) {
-        // 解除は「末尾を先に」「次に先頭」を削除（先頭を消すと末尾位置がズレるため）
         int endLen   = hasEnd3 ? 3 : 2;
         int startLen = hasStart3 ? 3 : 2;
 
-        // 末尾の */ / " */" を削除
         QTextCursor delTail(document());
         delTail.setPosition(blockEndPos - endLen);
         delTail.setPosition(blockEndPos, QTextCursor::KeepAnchor);
         delTail.removeSelectedText();
 
-        // 先頭の /* / "/* " を削除
         QTextCursor delHead(document());
         delHead.setPosition(blockStartPos);
         delHead.setPosition(blockStartPos + startLen, QTextCursor::KeepAnchor);
         delHead.removeSelectedText();
     } else {
-        // 追加：先頭行頭に "/* "、末尾に " */"
         QTextCursor insHead(document());
         insHead.setPosition(blockStartPos);
         insHead.insertText("/* ");
 
         QTextCursor insTail(document());
-        // 先頭で3文字増えたぶんだけ末尾位置をずらす
         insTail.setPosition(blockEndPos + 3);
         insTail.insertText(" */");
     }
